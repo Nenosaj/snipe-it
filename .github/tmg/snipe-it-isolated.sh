@@ -35,7 +35,13 @@ request() {
 page() {
   local path=$1 output=$2
   shift 2
-  request --fail "$@" "http://127.0.0.1$path" > "$output"
+  local response
+  response=$(request --output /tmp/validation-body --write-out '%{http_code}' "$@" "http://127.0.0.1$path")
+  if [[ "$response" != 200 && ( "$response" != 302 || $# == 0 ) ]]; then
+    printf 'Unexpected status %s on %s\n' "$response" "$path" >&2
+    return 1
+  fi
+  docker exec "$app" cat /tmp/validation-body > "$output"
 }
 csrf() {
   python3 - "$1" <<'PY'
@@ -71,6 +77,7 @@ artisan snipeit:create-admin --first_name CI --last_name Fixture --email fixture
 user_id=$(artisan tinker --execute='echo App\Models\User::where("username","ci-fixture")->value("id");')
 [[ "$user_id" =~ ^[0-9]+$ ]]
 asset_id=$(artisan tinker --execute='
+  DB::table("settings")->insert(["site_name"=>"CI Snipe-IT","locale"=>"en-US","default_currency"=>"USD","per_page"=>20,"brand"=>1]);
   $category = DB::table("categories")->insertGetId(["name"=>"CI Category","category_type"=>"asset"]);
   $model = DB::table("models")->insertGetId(["name"=>"CI Model","category_id"=>$category]);
   $status = DB::table("status_labels")->insertGetId(["name"=>"CI Deployable","deployable"=>1,"pending"=>0,"archived"=>0]);
@@ -92,9 +99,8 @@ page "/users/$user_id/print" "$work/print.html"
 grep -q 'CI-VALIDATION-ASSET' "$work/print.html"
 
 artisan tinker --execute='
-  foreach (["public", "private"] as $name) {
+  foreach (["local_public" => "assets/ci-fixture.txt", "local" => "private_uploads/assets/ci-fixture.txt"] as $name => $file) {
     $disk = Storage::disk($name);
-    $file = "assets/ci-fixture.txt";
     if (!$disk->put($file, "validation-marker") || $disk->get($file) !== "validation-marker" || !$disk->delete($file)) {
       throw new RuntimeException("Storage round trip failed");
     }
