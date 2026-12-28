@@ -7,9 +7,7 @@ case "$1" in
     exit
     ;;
   snipe-it)
-    docker run --rm --network none --entrypoint /bin/sh tmg-candidate:ci \
-      -ec 'test "$(readlink /var/www/html/public/uploads)" = /var/lib/snipeit/data/uploads; test -f /var/www/html/vendor/autoload.php'
-    exit
+    exec bash .github/tmg/snipe-it-isolated.sh
     ;;
   network-monitor) port=4070; endpoint=/health ;;
   bandwidth-report-live) port=3000; endpoint=/ ;;

@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+work=$(mktemp -d)
+network="snipe-ci-${work##*.}"
+app="$network-app"
+db="$network-db"
+trap 'docker rm -fv "$app" "$db" >/dev/null 2>&1 || true; docker network rm "$network" >/dev/null 2>&1 || true; sudo rm -rf -- "$work"' EXIT
+mkdir -p "$work/storage/data/"{uploads,private_uploads}
+sudo chown 950:950 "$work/storage/data"
+sudo chmod 700 "$work/storage/data"
+docker network create --internal "$network" >/dev/null
+export MARIADB_PASSWORD=$(openssl rand -hex 24)
+export DB_PASSWORD=$MARIADB_PASSWORD
+export APP_KEY="base64:$(openssl rand -base64 32)"
+password="Ci-$(openssl rand -hex 20)"
+docker run -d --name "$db" --network "$network" --network-alias db \
+  -e MARIADB_RANDOM_ROOT_PASSWORD=1 -e MARIADB_DATABASE=snipe_ci -e MARIADB_USER=snipe_ci \
+  -e MARIADB_PASSWORD mariadb:11.4.7@sha256:39596f079862334be04f4231664862e55d4febe54309cc62f750f2297de85b06 >/dev/null
+for attempt in {1..45}; do
+  if docker exec "$db" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; then break; fi
+  test "$attempt" -lt 45
+  sleep 1
+done
+docker run -d --name "$app" --network "$network" -e APP_KEY \
+  -e APP_ENV=production -e APP_URL=http://127.0.0.1 -e SECURE_COOKIES=false \
+  -e DB_HOST=db -e DB_PORT=3306 -e DB_DATABASE=snipe_ci -e DB_USERNAME=snipe_ci -e DB_PASSWORD \
+  -e MAIL_MAILER=log -e APP_DEBUG=false \
+  --mount "type=bind,source=$work/storage,target=/var/lib/snipeit" tmg-candidate:ci >/dev/null
+
+request() {
+  docker exec "$app" curl --silent --show-error --max-time 8 \
+    --cookie /tmp/validation-cookies --cookie-jar /tmp/validation-cookies "$@"
+}
+page() {
+  local path=$1 output=$2
+  shift 2
+  request --fail "$@" "http://127.0.0.1$path" > "$output"
+}
+csrf() {
+  python3 - "$1" <<'PY'
+from html.parser import HTMLParser
+from pathlib import Path
+import sys
+
+class Forms(HTMLParser):
+    token = None
+    def handle_starttag(self, tag, attributes):
+        data = dict(attributes)
+        if tag == 'input' and data.get('name') == '_token':
+            self.token = data.get('value')
+page = Forms()
+page.feed(Path(sys.argv[1]).read_text())
+assert page.token, 'CSRF form field missing'
+print(page.token)
+PY
+}
+artisan() {
+  docker exec --user 10000:50 "$app" php artisan "$@"
+}
+for attempt in {1..90}; do
+  if page /health "$work/health" 2>/dev/null; then break; fi
+  test "$attempt" -lt 90
+  sleep 1
+done
+test "$(docker exec "$app" stat -c '%u:%g:%a' /var/lib/snipeit/data)" = 950:50:710
+docker exec "$app" /bin/sh /var/www/html/docker/tmg-storage-parent.sh
+test "$(docker exec "$app" stat -c '%u:%g:%a' /var/lib/snipeit/data)" = 950:50:710
+artisan snipeit:create-admin --first_name CI --last_name Fixture --email fixture@example.invalid \
+  --username ci-fixture "--password=$password" | grep -q 'New user created'
+user_id=$(artisan tinker --execute='echo App\Models\User::where("username","ci-fixture")->value("id");')
+[[ "$user_id" =~ ^[0-9]+$ ]]
+asset_id=$(artisan tinker --execute='
+  $category = DB::table("categories")->insertGetId(["name"=>"CI Category","category_type"=>"asset"]);
+  $model = DB::table("models")->insertGetId(["name"=>"CI Model","category_id"=>$category]);
+  $status = DB::table("status_labels")->insertGetId(["name"=>"CI Deployable","deployable"=>1,"pending"=>0,"archived"=>0]);
+  echo DB::table("assets")->insertGetId(["name"=>"CI Asset","asset_tag"=>"CI-VALIDATION-ASSET","model_id"=>$model,"status_id"=>$status]);
+')
+[[ "$asset_id" =~ ^[0-9]+$ ]]
+page /login "$work/login.html"
+page /login "$work/login-response" --data-urlencode "_token=$(csrf "$work/login.html")" \
+  --data-urlencode 'username=ci-fixture' --data-urlencode "password=$password"
+page / "$work/dashboard.html"
+grep -qi 'dashboard' "$work/dashboard.html"
+page "/hardware/$asset_id" "$work/detail.html"
+grep -q 'CI-VALIDATION-ASSET' "$work/detail.html"
+page "/users/$user_id/checkout-assets" "$work/checkout.html"
+grep -q 'CI-VALIDATION-ASSET' "$work/checkout.html"
+page "/users/$user_id/checkout-assets" "$work/checkout-response" \
+  --data-urlencode "_token=$(csrf "$work/checkout.html")" --data-urlencode "asset_ids[]=$asset_id"
+page "/users/$user_id/print" "$work/print.html"
+grep -q 'CI-VALIDATION-ASSET' "$work/print.html"
+
+artisan tinker --execute='
+  foreach (["public", "private"] as $name) {
+    $disk = Storage::disk($name);
+    $file = "assets/ci-fixture.txt";
+    if (!$disk->put($file, "validation-marker") || $disk->get($file) !== "validation-marker" || !$disk->delete($file)) {
+      throw new RuntimeException("Storage round trip failed");
+    }
+  }
+  echo "Storage round trip passed";
+' | grep -q 'Storage round trip passed'
+echo 'Isolated Snipe-IT login, dashboard, asset detail, bulk checkout, print and storage checks passed.'

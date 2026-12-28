@@ -10,6 +10,7 @@ RUN export DEBIAN_FRONTEND=noninteractive; \
     echo 'tzdata tzdata/Areas select Etc' | debconf-set-selections; \
     echo 'tzdata tzdata/Zones/Etc select UTC' | debconf-set-selections; \
     apt-get update -qqy \
+ && apt-get upgrade -qqy \
  && apt-get install -qqy --no-install-recommends \
 apt-utils \
 apache2 \
@@ -114,6 +115,8 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 USER docker
 RUN COMPOSER_CACHE_DIR=/dev/null composer install --no-dev --working-dir=/var/www/html && rm -rf /var/www/html/vendor/*/*/.git
 USER root
+RUN apt-get purge -y --autoremove gcc make autoconf libc-dev pkg-config php8.3-dev \
+    && rm -rf /var/lib/apt/lists/*
 
 ############### APPLICATION INSTALL/INIT #################
 
