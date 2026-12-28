@@ -482,6 +482,13 @@
         </div>
     @endif
 
+    <div style="margin-top: 40px;">
+        <strong>Accountability Clause:</strong>
+        <p>In the event that the said conforme causes any damage, loss, or breakage to the issued equipment, whether through negligence or misuse, he/she shall be held liable and required to shoulder the full cost of repair or replacement.</p>
+        <br><br>
+        <p>Signature: _________________</p>
+    </div>
+
     <table style="margin-top: 80px;" class="{{ count($users) > $count ? 'signature-boxes' : ''  }}">
         @if (!empty($eulas))
         <tr class="collapse eula-row">

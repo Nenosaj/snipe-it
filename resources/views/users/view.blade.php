@@ -628,6 +628,15 @@
                             @endif
                         @endcan
 
+                        @can('checkout', \App\Models\Asset::class)
+                            <a href="{{ route('users.checkout-assets.create', $user->id) }}"
+                               class="btn btn-sm btn-success hidden-print"
+                               data-tooltip="true"
+                               data-title="Checkout Assets to this User">
+                                <i class="fas fa-sign-out-alt fa-fw"></i>
+                            </a>
+                        @endcan
+
 
                         @if(!empty($user->email) && ($user->allAssignedCount() != '0'))
                             <form class="form-inline" style="display: inline" action="{{ route('users.email',['userId'=> $user->id]) }}" method="POST">

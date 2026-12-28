@@ -27,6 +27,7 @@ file_env() {
 }
 
 # Add docker secrets support for the variables below:
+/bin/sh /var/www/html/docker/tmg-storage-parent.sh || exit $?
 file_env APP_KEY
 file_env DB_HOST
 file_env DB_PORT

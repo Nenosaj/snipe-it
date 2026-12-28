@@ -80,6 +80,8 @@ COPY docker/column-statistics.cnf /etc/mysql/conf.d/column-statistics.cnf
 ############ INITIAL APPLICATION SETUP #####################
 
 WORKDIR /var/www/html
+ARG TMG_SOURCE_COMMIT=
+ENV TMG_SOURCE_COMMIT=${TMG_SOURCE_COMMIT}
 
 #Append to bootstrap file (less brittle than 'patch')
 # RUN sed -i 's/return $app;/$env="production";\nreturn $app;/' bootstrap/start.php
