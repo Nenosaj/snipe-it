@@ -57,6 +57,9 @@ else
   a2dismod ssl
 fi
 
+# Correct traversal for the persistent imported parent before touching storage.
+/bin/sh /var/www/html/docker/tmg-storage-parent.sh || exit 1
+
 # create data directories
 # Note: Keep in sync with expected directories by the app
 # https://github.com/grokability/snipe-it/blob/master/app/Console/Commands/RestoreFromBackup.php#L232

@@ -413,9 +413,13 @@
     </table>
 @endif
 
-<br>
-<br>
-<br>
+<div style="margin-top: 40px; margin-bottom: 40px;">
+    <strong>Accountability Clause:</strong>
+    <p>In the event that the said conforme causes any damage, loss, or breakage to the issued equipment, whether through negligence or misuse, he/she shall be held liable and required to shoulder the full cost of repair or replacement.</p>
+    <br><br>
+    <p>Signature: _________________</p>
+</div>
+
 <table>
 <tr>
     <td>{{ trans('admin/locations/table.signed_by_asset_auditor') }}</td>

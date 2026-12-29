@@ -177,6 +177,25 @@ Route::group(['prefix' => 'users', 'middleware' => ['auth']], function () {
         [Users\UserItemTransferController::class, 'store'],
     )->name('users.transfer.store');
 
+    // Bulk checkout assets to a user directly from the user's profile
+    Route::get(
+        '{user}/checkout-assets',
+        [Users\UserBulkCheckoutController::class, 'create'],
+    )->name('users.checkout-assets.create')
+        ->breadcrumbs(fn (Trail $trail, $user) => $trail
+            ->parent('users.show', $user)
+            ->push('Checkout Assets', route('users.checkout-assets.create', $user)));
+
+    Route::post(
+        '{user}/checkout-assets',
+        [Users\UserBulkCheckoutController::class, 'store'],
+    )->name('users.checkout-assets.store');
+
+    Route::post(
+        '{user}/checkin-assets',
+        [Users\UserBulkCheckoutController::class, 'checkin'],
+    )->name('users.checkin-assets.store');
+
 });
 
 Route::resource('users', Users\UsersController::class, [

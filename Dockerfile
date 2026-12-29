@@ -1,3 +1,14 @@
+FROM node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS frontend
+WORKDIR /build
+RUN apt-get update -qq && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY webpack.mix.js ./
+COPY resources/assets/ resources/assets/
+COPY public/ public/
+RUN npm run production
+
 FROM ubuntu:26.04
 LABEL maintainer="Brady Wetherington <bwetherington@grokability.com>"
 
@@ -75,6 +86,9 @@ RUN a2enmod ssl
 RUN a2ensite 001-default-ssl.conf
 
 COPY . /var/www/html
+COPY --from=frontend /build/public/css /var/www/html/public/css
+COPY --from=frontend /build/public/js /var/www/html/public/js
+COPY --from=frontend /build/public/mix-manifest.json /var/www/html/public/mix-manifest.json
 
 RUN a2enmod rewrite
 
@@ -92,6 +106,8 @@ COPY docker/column-statistics.cnf /etc/mysql/conf.d/column-statistics.cnf
 ############ INITIAL APPLICATION SETUP #####################
 
 WORKDIR /var/www/html
+ARG TMG_SOURCE_COMMIT=
+ENV TMG_SOURCE_COMMIT=${TMG_SOURCE_COMMIT}
 
 #Append to bootstrap file (less brittle than 'patch')
 # RUN sed -i 's/return $app;/$env="production";\nreturn $app;/' bootstrap/start.php

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'tmg_source_commit' => env('TMG_SOURCE_COMMIT', ''),
     'app_version' => 'v8.8.7',
     'full_app_version' => 'v8.8.7 - build 27457-g3a0d9dc000',
     'build_version' => '27457',

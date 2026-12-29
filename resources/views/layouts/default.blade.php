@@ -985,6 +985,10 @@
                 <div class="hidden-xs pull-left">
                     <div class="pull-left footer-links">
                          {!! trans('general.footer_credit') !!}
+                         @php($tmgSourceCommit = config('version.tmg_source_commit'))
+                         @if (is_string($tmgSourceCommit) && preg_match('/\A[a-f0-9]{40}\z/', $tmgSourceCommit))
+                             <a href="https://github.com/Nenosaj/snipe-it/tree/{{ $tmgSourceCommit }}">Corresponding source</a>
+                         @endif
 
                         <a target="_blank" href="https://bsky.app/profile/snipeitapp.com" rel="noopener" data-tooltip="true" data-title="Join us on Bluesky">
                             <i class="fa-brands fa-square-bluesky fa-fw"></i>
