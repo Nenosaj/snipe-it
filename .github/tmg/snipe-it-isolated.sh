@@ -28,16 +28,15 @@ start_database() {
 }
 
 start_app() {
-  local database=$1 directory=$2
+  local database=$1 directory=$2 image=${3:-tmg-candidate:ci}
   docker run -d --name "$app" --network "$network" -e APP_KEY \
     -e APP_ENV=production -e APP_URL=http://127.0.0.1 -e SECURE_COOKIES=false \
     -e DB_HOST="$database" -e DB_PORT=3306 -e DB_DATABASE=snipe_ci -e DB_USERNAME=snipe_ci -e DB_PASSWORD \
     -e MAIL_MAILER=log -e APP_DEBUG=false \
-    --mount "type=bind,source=$directory,target=/var/lib/snipeit" tmg-candidate:ci >/dev/null
+    --mount "type=bind,source=$directory,target=/var/lib/snipeit" "$image" >/dev/null
 }
 
 start_database "$db"
-start_app "$db" "$work/storage"
 
 request() {
   docker exec "$app" curl --silent --show-error --max-time 8 \
@@ -82,10 +81,10 @@ ready() {
     sleep 1
   done
 }
+sudo chmod 755 "$work/storage/data"
+start_app "$db" "$work/storage" \
+  'snipe/snipe-it@sha256:463b302a398e840693c6dc52c2abd913290eb3bf9151b540efcbf52a9ec8ea89'
 ready
-test "$(docker exec "$app" stat -c '%u:%g:%a' /var/lib/snipeit/data)" = 950:50:710
-docker exec "$app" /bin/sh /var/www/html/docker/tmg-storage-parent.sh
-test "$(docker exec "$app" stat -c '%u:%g:%a' /var/lib/snipeit/data)" = 950:50:710
 artisan snipeit:create-admin --first_name CI --last_name Fixture --email fixture@example.invalid \
   --username ci-fixture "--password=$password" | grep -q 'New user created'
 user_id=$(artisan tinker --execute='echo App\Models\User::where("username","ci-fixture")->value("id");')
@@ -101,6 +100,21 @@ asset_id=$(artisan tinker --execute='
   echo DB::table("assets")->insertGetId(["name"=>"CI Asset","asset_tag"=>"CI-VALIDATION-ASSET","model_id"=>$model,"status_id"=>$status,"location_id"=>$location,"rtd_location_id"=>$location]);
 ')
 [[ "$asset_id" =~ ^[0-9]+$ ]]
+docker rm -fv "$app" >/dev/null
+sudo chown 950:950 "$work/storage/data"
+sudo chmod 700 "$work/storage/data"
+start_app "$db" "$work/storage"
+ready
+docker exec -i --user 10000:50 "$app" php < .github/tmg/snipe-dependency-smoke.php
+test "$(docker exec "$app" stat -c '%u:%g:%a' /var/lib/snipeit/data)" = 950:50:710
+docker exec "$app" /bin/sh /var/www/html/docker/tmg-storage-parent.sh
+test "$(docker exec "$app" stat -c '%u:%g:%a' /var/lib/snipeit/data)" = 950:50:710
+artisan migrate:status --no-ansi > "$work/migrations"
+if grep -Eq '[[:space:]]Pending([[:space:]]|$)' "$work/migrations"; then
+  echo 'The Snipe-IT upgrade left pending migrations.' >&2
+  exit 1
+fi
+echo 'Snipe-IT migrated the populated 8.7.2 fixture and preserved its storage guard.'
 page /login "$work/login.html"
 page /login "$work/login-response" --data-urlencode "_token=$(csrf "$work/login.html")" \
   --data-urlencode 'username=ci-fixture' --data-urlencode "password=$password"

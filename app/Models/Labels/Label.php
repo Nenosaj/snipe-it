@@ -3,11 +3,11 @@
 namespace App\Models\Labels;
 
 use App\Helpers\Helper;
+use Com\Tecnick\Pdf\Page\Format;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use TCPDF;
-use TCPDF_STATIC;
 use TypeError;
 
 /**
@@ -650,7 +650,7 @@ abstract class Label
      */
     public static function fromFormat($format, $orientation = 'L', $unit = 'mm', $round = false)
     {
-        $size = collect(TCPDF_STATIC::getPageSizeFromFormat(strtoupper($format)))
+        $size = collect(Format::FORMAT[strtoupper($format)] ?? Format::FORMAT['A4'])
             ->sort()
             ->map(
                 function ($value) use ($unit) {

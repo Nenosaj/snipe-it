@@ -12,12 +12,34 @@
   "type": "project",
   "repositories": [
     {
+      "type": "package",
+      "package": {
+        "name": "onelogin/php-saml",
+        "require": {
+          "php": ">=8.3",
+          "robrichards/xmlseclibs": "^5.0.3"
+        },
+        "autoload": {
+          "psr-4": {
+            "OneLogin\\": "src/"
+          }
+        },
+        "license": "MIT",
+        "version": "4.6.0",
+        "dist": {
+          "type": "zip",
+          "url": "https://codeload.github.com/ubc-cpsc/php-saml/zip/93c646c74eda726236382207c5f19c463237769f",
+          "reference": "93c646c74eda726236382207c5f19c463237769f"
+        }
+      }
+    },
+    {
       "type": "vcs",
       "url": "https://github.com/grokability/laravel-scim-server"
     }
   ],
   "require": {
-    "php": "^8.2",
+    "php": "^8.3",
     "ext-curl": "*",
     "ext-exif": "*",
     "ext-fileinfo": "*",
@@ -57,7 +79,7 @@
     "nesbot/carbon": "^3.0",
     "nunomaduro/collision": "^8.1",
     "okvpn/clock-lts": "^1.0",
-    "onelogin/php-saml": "^4.6",
+    "onelogin/php-saml": "4.6.0",
     "onnov/detect-encoding": "^2.0",
     "osa-eg/laravel-teams-notification": "^2.1",
     "paragonie/constant_time_encoding": "^2.3",
@@ -69,11 +91,12 @@
     "spatie/laravel-backup": "^9.0",
     "spatie/laravel-ignition": "^2.0",
     "tabuna/breadcrumbs": "^4.2",
-    "tecnickcom/tc-lib-barcode": "^1.15",
-    "tecnickcom/tc-lib-pdf-font": "^2.6",
-    "tecnickcom/tcpdf": "^6.5",
+    "tecnickcom/tc-lib-barcode": "^2.0",
+    "tecnickcom/tc-lib-pdf-font": "^4.0",
+    "tecnickcom/tcpdf": "^7.0",
     "unicodeveloper/laravel-password": "^1.0",
-    "watson/validating": "^8.1"
+    "watson/validating": "^8.1",
+    "robrichards/xmlseclibs": "5.0.3"
   },
   "suggest": {
     "ext-ldap": "*",
@@ -164,7 +187,7 @@
     "discard-changes": true,
     "process-timeout": 3000,
     "platform": {
-      "php": "8.2"
+      "php": "8.3.0"
     },
     "allow-plugins": {
       "dealerdirect/phpcodesniffer-composer-installer": true,
