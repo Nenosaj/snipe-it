@@ -58,7 +58,9 @@ supervisor \
 libldap-common \
 unzip \
 dnsutils \
-&& if dpkg-query -L pebble 2>/dev/null | grep -Fxq /usr/bin/pebble; then apt-get purge -y pebble; fi \
+&& if dpkg-query -S /usr/bin/pebble >/dev/null 2>&1; then \
+       dpkg-query -L pebble | grep -Fxq /usr/bin/pebble && apt-get purge -y pebble; \
+   else rm -f -- /usr/bin/pebble; fi \
 && test ! -e /usr/bin/pebble \
 && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
