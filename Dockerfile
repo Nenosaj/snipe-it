@@ -145,7 +145,8 @@ USER docker
 RUN COMPOSER_CACHE_DIR=/dev/null /usr/bin/php /usr/bin/composer install --no-dev --working-dir=/var/www/html \
     && cp docker/tcpdf-fonts.composer.lock vendor/tecnickcom/tc-lib-pdf-font/util/composer.lock \
     && COMPOSER_BINARY=/usr/bin/composer /usr/bin/php vendor/tecnickcom/tc-lib-pdf-font/util/build_fonts.php \
-    && test -s vendor/tecnickcom/tc-lib-pdf-font/target/fonts/helvetica.json \
+    && test -s vendor/tecnickcom/tc-lib-pdf-font/target/fonts/core/helvetica.json \
+    && test -s vendor/tecnickcom/tc-lib-pdf-font/target/fonts/cid0/cid0cs.json \
     && rm -rf vendor/tecnickcom/tc-lib-pdf-font/util/vendor /var/www/html/vendor/*/*/.git
 USER root
 
