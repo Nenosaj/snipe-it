@@ -1,6 +1,9 @@
 const mix = require("laravel-mix");
 const fs = require("node:fs");
 
+// The frontend build stage has no artisan file for Mix's Laravel detection.
+mix.setPublicPath("public");
+
 // Mix 6 generates css-loader 5 options. Keep its URL filtering and CSS
 // module exports compatible with the css-loader 7 dependency override.
 mix.override(config => {
