@@ -58,6 +58,8 @@ supervisor \
 libldap-common \
 unzip \
 dnsutils \
+&& if dpkg-query -L pebble 2>/dev/null | grep -Fxq /usr/bin/pebble; then apt-get purge -y pebble; fi \
+&& test ! -e /usr/bin/pebble \
 && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # make *sure* we got Sury's PHP instead of 'stock'
