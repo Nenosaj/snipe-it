@@ -23,6 +23,18 @@ test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' tmg-candidate:
 bash .github/tmg/smoke.sh "$1"
 scan_failed=0
 "$work/trivy" fs --scanners vuln --include-dev-deps --severity HIGH,CRITICAL --exit-code 1 "$work/source" || scan_failed=1
+if [[ "$1" == snipe-it ]]; then
+  audit_rc=0
+  docker run --rm --entrypoint composer tmg-candidate:ci audit --locked --no-dev --format=json \
+    > "$work/composer-audit.json" 2> "$work/composer-audit.stderr" || audit_rc=$?
+  if (( audit_rc > 3 )) || ! jq -e 'has("advisories")' "$work/composer-audit.json" >/dev/null; then
+    echo 'Composer advisory service or audit failed.' >&2
+    scan_failed=1
+  elif ! jq -e '[.advisories | to_entries[]?.value[]? | select(.severity == "high" or .severity == "critical")]
+    | if length == 0 then true else (.[] | {packageName,advisoryId,severity}), false end' "$work/composer-audit.json"; then
+    scan_failed=1
+  fi
+fi
 if ! "$work/trivy" image --scanners vuln,secret --severity HIGH,CRITICAL --format json \
    --output "$work/image.json" --exit-code 1 tmg-candidate:ci; then
   if test -s "$work/image.json"; then

@@ -63,12 +63,26 @@
         "sheetjs": "^2.0.0",
         "signature_pad": "^4.2.0",
         "tableexport.jquery.plugin": "^1.33.0",
-        "tether": "^1.4.0"
+        "tether": "^1.4.0",
+        "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
     },
     "overrides": {
-        "laravel-mix": {
-            "css-loader": "$css-loader"
+        "admin-lte": {
+            "chart.js": "2.9.4"
         },
+        "sockjs": {
+            "websocket-driver": "0.8.3"
+        },
+        "laravel-mix": {
+            "css-loader": "$css-loader",
+            "html-loader": {
+                ".": "5.1.0",
+                "parse5": "8.1.1"
+            },
+            "webpack-dev-server": "5.2.6"
+        },
+        "domutils": "4.1.2",
+        "tmp": "0.2.7",
         "pbkdf2": {
             "sha.js": ">=2.4.12"
         },

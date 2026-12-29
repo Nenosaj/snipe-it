@@ -90,12 +90,15 @@ artisan snipeit:create-admin --first_name CI --last_name Fixture --email fixture
   --username ci-fixture "--password=$password" | grep -q 'New user created'
 user_id=$(artisan tinker --execute='echo App\Models\User::where("username","ci-fixture")->value("id");')
 [[ "$user_id" =~ ^[0-9]+$ ]]
+location_id=$(artisan tinker --execute='echo DB::table("locations")->insertGetId(["name"=>"CI-VALIDATION-LOCATION"]);')
+[[ "$location_id" =~ ^[0-9]+$ ]]
 asset_id=$(artisan tinker --execute='
   DB::table("settings")->insert(["site_name"=>"CI Snipe-IT","locale"=>"en-US","default_currency"=>"USD","per_page"=>20,"brand"=>1]);
   $category = DB::table("categories")->insertGetId(["name"=>"CI Category","category_type"=>"asset"]);
   $model = DB::table("models")->insertGetId(["name"=>"CI Model","category_id"=>$category]);
   $status = DB::table("status_labels")->insertGetId(["name"=>"CI Deployable","deployable"=>1,"pending"=>0,"archived"=>0]);
-  echo DB::table("assets")->insertGetId(["name"=>"CI Asset","asset_tag"=>"CI-VALIDATION-ASSET","model_id"=>$model,"status_id"=>$status]);
+  $location = DB::table("locations")->where("name","CI-VALIDATION-LOCATION")->value("id");
+  echo DB::table("assets")->insertGetId(["name"=>"CI Asset","asset_tag"=>"CI-VALIDATION-ASSET","model_id"=>$model,"status_id"=>$status,"location_id"=>$location,"rtd_location_id"=>$location]);
 ')
 [[ "$asset_id" =~ ^[0-9]+$ ]]
 page /login "$work/login.html"
@@ -105,6 +108,9 @@ page / "$work/dashboard.html"
 grep -qi 'dashboard' "$work/dashboard.html"
 page "/hardware/$asset_id" "$work/detail.html"
 grep -q 'CI-VALIDATION-ASSET' "$work/detail.html"
+page "/locations/$location_id/printassigned" "$work/location-print.html"
+grep -q 'CI-VALIDATION-LOCATION' "$work/location-print.html"
+grep -q 'CI-VALIDATION-ASSET' "$work/location-print.html"
 page "/users/$user_id/checkout-assets" "$work/checkout.html"
 grep -q 'CI-VALIDATION-ASSET' "$work/checkout.html"
 page "/users/$user_id/checkout-assets" "$work/checkout-response" \
@@ -148,6 +154,16 @@ page /login "$work/login-response" --data-urlencode "_token=$(csrf "$work/login.
   --data-urlencode 'username=ci-fixture' --data-urlencode "password=$password"
 page "/users/$user_id/print" "$work/print-restored.html"
 grep -q 'CI-VALIDATION-ASSET' "$work/print-restored.html"
+page "/users/$user_id/checkout-assets" "$work/restored-checkout.html"
+page "/users/$user_id/checkin-assets" "$work/restored-checkin-response" \
+  --data-urlencode "_token=$(csrf "$work/restored-checkout.html")" --data-urlencode "checkin_asset_ids[]=$asset_id"
+artisan tinker --execute='
+  $asset = App\Models\Asset::where("asset_tag","CI-VALIDATION-ASSET")->firstOrFail();
+  if ($asset->assigned_to !== null) {
+    throw new RuntimeException("Bulk check-in did not clear the assignment");
+  }
+  echo "Bulk check-in verified";
+' | grep -q 'Bulk check-in verified'
 artisan tinker --execute='
   if (Storage::disk("local_public")->get("assets/recovery-fixture.txt") !== "public-fixture"
       || Storage::disk("local")->get("private_uploads/assets/recovery-fixture.txt") !== "private-fixture") {

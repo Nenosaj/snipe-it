@@ -10,4 +10,10 @@ storage/framework/cache/*
 node_modules
 .vagrant
 .idea
+.env
+.env.*
+public/uploads
+storage/private_uploads
+storage/oauth-*.key
+storage/ldap_client_tls.*
 
