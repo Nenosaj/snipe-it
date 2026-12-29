@@ -26,7 +26,8 @@ scan_failed=0
 if ! "$work/trivy" image --scanners vuln,secret --severity HIGH,CRITICAL --format json \
    --output "$work/image.json" --exit-code 1 tmg-candidate:ci; then
   if test -s "$work/image.json"; then
-    jq '[.Results[]?.Vulnerabilities[]? | {VulnerabilityID,PkgName,InstalledVersion,FixedVersion,Severity}]' "$work/image.json"
+    jq '[.Results[]? | .Target as $target | .Vulnerabilities[]? |
+         {target:$target,VulnerabilityID,PkgName,InstalledVersion,FixedVersion,Severity}]' "$work/image.json"
   fi
   echo 'Image scan failed or requires review. Secret results are withheld from public logs.' >&2
   scan_failed=1
