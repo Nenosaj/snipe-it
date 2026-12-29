@@ -1,6 +1,8 @@
 name: TMG container CI
 on:
   pull_request:
+  push:
+    branches: [tmg/upstream-v8.8.7]
 permissions:
   contents: read
 concurrency:

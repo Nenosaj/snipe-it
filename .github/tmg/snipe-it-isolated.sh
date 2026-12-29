@@ -5,7 +5,8 @@ work=$(mktemp -d)
 network="snipe-ci-${work##*.}"
 app="$network-app"
 db="$network-db"
-trap 'docker rm -fv "$app" "$db" >/dev/null 2>&1 || true; docker network rm "$network" >/dev/null 2>&1 || true; sudo rm -rf -- "$work"' EXIT
+restore_db="$network-restore"
+trap 'docker rm -fv "$app" "$db" "$restore_db" >/dev/null 2>&1 || true; docker network rm "$network" >/dev/null 2>&1 || true; sudo rm -rf -- "$work"' EXIT
 mkdir -p "$work/storage/data/"{uploads,private_uploads}
 sudo chown 950:950 "$work/storage/data"
 sudo chmod 700 "$work/storage/data"
@@ -14,19 +15,29 @@ export MARIADB_PASSWORD=$(openssl rand -hex 24)
 export DB_PASSWORD=$MARIADB_PASSWORD
 export APP_KEY="base64:$(openssl rand -base64 32)"
 password="Ci-$(openssl rand -hex 20)"
-docker run -d --name "$db" --network "$network" --network-alias db \
-  -e MARIADB_RANDOM_ROOT_PASSWORD=1 -e MARIADB_DATABASE=snipe_ci -e MARIADB_USER=snipe_ci \
-  -e MARIADB_PASSWORD mariadb:11.4.7@sha256:39596f079862334be04f4231664862e55d4febe54309cc62f750f2297de85b06 >/dev/null
-for attempt in {1..45}; do
-  if docker exec "$db" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; then break; fi
-  test "$attempt" -lt 45
-  sleep 1
-done
-docker run -d --name "$app" --network "$network" -e APP_KEY \
-  -e APP_ENV=production -e APP_URL=http://127.0.0.1 -e SECURE_COOKIES=false \
-  -e DB_HOST=db -e DB_PORT=3306 -e DB_DATABASE=snipe_ci -e DB_USERNAME=snipe_ci -e DB_PASSWORD \
-  -e MAIL_MAILER=log -e APP_DEBUG=false \
-  --mount "type=bind,source=$work/storage,target=/var/lib/snipeit" tmg-candidate:ci >/dev/null
+start_database() {
+  local name=$1
+  docker run -d --name "$name" --network "$network" \
+    -e MARIADB_RANDOM_ROOT_PASSWORD=1 -e MARIADB_DATABASE=snipe_ci -e MARIADB_USER=snipe_ci \
+    -e MARIADB_PASSWORD mariadb:11.4.7@sha256:39596f079862334be04f4231664862e55d4febe54309cc62f750f2297de85b06 >/dev/null
+  for attempt in {1..45}; do
+    if docker exec "$name" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; then return; fi
+    test "$attempt" -lt 45
+    sleep 1
+  done
+}
+
+start_app() {
+  local database=$1 directory=$2
+  docker run -d --name "$app" --network "$network" -e APP_KEY \
+    -e APP_ENV=production -e APP_URL=http://127.0.0.1 -e SECURE_COOKIES=false \
+    -e DB_HOST="$database" -e DB_PORT=3306 -e DB_DATABASE=snipe_ci -e DB_USERNAME=snipe_ci -e DB_PASSWORD \
+    -e MAIL_MAILER=log -e APP_DEBUG=false \
+    --mount "type=bind,source=$directory,target=/var/lib/snipeit" tmg-candidate:ci >/dev/null
+}
+
+start_database "$db"
+start_app "$db" "$work/storage"
 
 request() {
   docker exec "$app" curl --silent --show-error --max-time 8 \
@@ -64,11 +75,14 @@ PY
 artisan() {
   docker exec --user 10000:50 "$app" php artisan "$@"
 }
-for attempt in {1..90}; do
-  if page /health "$work/health" 2>/dev/null; then break; fi
-  test "$attempt" -lt 90
-  sleep 1
-done
+ready() {
+  for attempt in {1..90}; do
+    if page /health "$work/health" 2>/dev/null; then return; fi
+    test "$attempt" -lt 90
+    sleep 1
+  done
+}
+ready
 test "$(docker exec "$app" stat -c '%u:%g:%a' /var/lib/snipeit/data)" = 950:50:710
 docker exec "$app" /bin/sh /var/www/html/docker/tmg-storage-parent.sh
 test "$(docker exec "$app" stat -c '%u:%g:%a' /var/lib/snipeit/data)" = 950:50:710
@@ -108,3 +122,37 @@ artisan tinker --execute='
   echo "Storage round trip passed";
 ' | grep -q 'Storage round trip passed'
 echo 'Isolated Snipe-IT login, dashboard, asset detail, bulk checkout, print and storage checks passed.'
+
+artisan tinker --execute='
+  if (!Storage::disk("local_public")->put("assets/recovery-fixture.txt", "public-fixture")
+      || !Storage::disk("local")->put("private_uploads/assets/recovery-fixture.txt", "private-fixture")) {
+    throw new RuntimeException("Could not write backup fixture");
+  }
+  echo "Backup fixtures saved";
+' | grep -q 'Backup fixtures saved'
+docker stop "$app" >/dev/null
+docker exec -e MYSQL_PWD="$MARIADB_PASSWORD" "$db" mariadb-dump \
+  --single-transaction --skip-lock-tables --user=snipe_ci snipe_ci > "$work/db.sql"
+test -s "$work/db.sql"
+sudo tar --acls --xattrs --numeric-owner -cpf "$work/storage.tar" -C "$work/storage" .
+(cd "$work"; sha256sum db.sql storage.tar > recovery.sha256; sha256sum -c recovery.sha256)
+docker rm -fv "$app" >/dev/null
+start_database "$restore_db"
+docker exec -i -e MYSQL_PWD="$MARIADB_PASSWORD" "$restore_db" mariadb --user=snipe_ci snipe_ci < "$work/db.sql"
+mkdir "$work/restored-storage"
+sudo tar --acls --xattrs --numeric-owner -xpf "$work/storage.tar" -C "$work/restored-storage"
+start_app "$restore_db" "$work/restored-storage"
+ready
+page /login "$work/login.html"
+page /login "$work/login-response" --data-urlencode "_token=$(csrf "$work/login.html")" \
+  --data-urlencode 'username=ci-fixture' --data-urlencode "password=$password"
+page "/users/$user_id/print" "$work/print-restored.html"
+grep -q 'CI-VALIDATION-ASSET' "$work/print-restored.html"
+artisan tinker --execute='
+  if (Storage::disk("local_public")->get("assets/recovery-fixture.txt") !== "public-fixture"
+      || Storage::disk("local")->get("private_uploads/assets/recovery-fixture.txt") !== "private-fixture") {
+    throw new RuntimeException("Restored storage contents differ");
+  }
+  echo "Restored storage verified";
+' | grep -q 'Restored storage verified'
+echo 'Isolated MariaDB and storage restore passed with authenticated readback.'
